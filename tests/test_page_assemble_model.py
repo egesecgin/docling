@@ -191,6 +191,26 @@ class TestSanitizeTextHyphenation:
     @pytest.mark.parametrize(
         ("lines", "expected"),
         [
+            (["Ein-", "und Ausgang"], "Ein- und Ausgang"),
+            (["Haupt-", "oder Nebenkosten"], "Haupt- oder Nebenkosten"),
+            (["DNA-", "und RNA-Proben"], "DNA- und RNA-Proben"),
+            (["3-", "oder 4-Zimmer-Wohnung"], "3- oder 4-Zimmer-Wohnung"),
+            (["helse-", "og sosialtjenester"], "helse- og sosialtjenester"),
+            (["both column-", "and row-wise"], "both column- and row-wise"),
+            # One compound: the conjunction is hyphenated on both sides.
+            (["a black-", "and-white photo"], "a black-and-white photo"),
+            # Still split words, although they open like a conjunction.
+            (["the col-", "orful chart"], "the colorful chart"),
+            (["individu-", "eller Plan"], "individueller Plan"),
+        ],
+    )
+    def test_suspended_hyphen_before_conjunction_is_kept(self, model, lines, expected):
+        """A hyphen before a conjunction stands for the shared part of a compound."""
+        assert model.sanitize_text(list(lines)) == expected
+
+    @pytest.mark.parametrize(
+        ("lines", "expected"),
+        [
             # Wrapped CLI flag, as reported: the dash must not be swallowed.
             (
                 ["gsh create_diameter_peer -ip 10.0.8.72 -pn 1 -", "prio 3 -dh mme"],

@@ -40,6 +40,14 @@ from docling.utils.text_normalization import (
 
 _log = logging.getLogger(__name__)
 
+# A conjunction that opens the line after an attached hyphen marks a suspended
+# compound ("Ein- und Ausgang"), not a split word. Only conjunctions that are not
+# also common word endings are listed: Dutch "en" ("bau-en") and Norwegian "eller"
+# ("individu-eller") are left out on purpose.
+_CONJUNCTION_AT_LINE_START_RE = re.compile(
+    r"(?:and|or|und|oder|bzw|sowie|og|och)\b(?P<hyphen>-?)"
+)
+
 
 class PageAssembleOptions(BaseModel):
     pass
@@ -111,7 +119,9 @@ class PageAssembleModel(BasePageModel):
         ("6-methyl-" / "5-hepten-2-one"), or after an uppercase abbreviation
         when the continuation is lowercase ("DNA-" / "binding"), or after an
         all-lowercase word when the continuation opens on an uppercase letter
-        ("non-" / "Hodgkin"). There the hyphen belongs to the word.
+        ("non-" / "Hodgkin"). There the hyphen belongs to the word. Before a
+        conjunction the hyphen is suspended ("Ein-" / "und Ausgang"), so it is
+        kept together with the space that follows it.
 
         The joined text is then normalized: a few typographic characters are
         replaced by ASCII equivalents and ligatures are expanded.
@@ -140,7 +150,13 @@ class PageAssembleModel(BasePageModel):
                     and line_words[0][0].isupper()
                 )
 
-                if (
+                conjunction = _CONJUNCTION_AT_LINE_START_RE.match(line)
+
+                if hyphen_attached_to_word and conjunction:
+                    # "black-" / "and-white" is one compound and takes no space.
+                    if not conjunction["hyphen"]:
+                        lines[ix] += " "
+                elif (
                     hyphen_attached_to_word
                     and len(prev_words)
                     and len(line_words)
