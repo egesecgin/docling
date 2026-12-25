@@ -52,7 +52,7 @@ from docling_core.types.doc import (
     TabularChartMetaField,
     TextItem,
 )
-from docling_core.types.doc.document import ContentLayer, Formatting
+from docling_core.types.doc.document import ContentLayer, Formatting, Script
 from lxml import etree
 from PIL import Image, UnidentifiedImageError
 from pydantic import AnyUrl
@@ -1351,21 +1351,30 @@ class MsPowerpointDocumentBackend(DeclarativeDocumentBackend, PaginatedDocumentB
         `font.bold`, `font.italic` and `font.underline` are `None` when the run does
         not set them, because PowerPoint can inherit the value from the paragraph,
         the placeholder, the layout or the theme. Such a value is reported as
-        `False`, so a run that inherits bold is not reported as bold. Strikethrough
-        and script are not read: the public `Font` API of python-pptx does not
-        expose them, so they keep the `Formatting` defaults.
+        `False`, so a run that inherits bold is not reported as bold. The public
+        `Font` API of python-pptx does not expose strikethrough and script, so
+        they are read from the `strike` and `baseline` attributes of `a:rPr`.
 
         Args:
             run: The run to read.
 
         Returns:
-            The bold, italic and underline state as set on the run.
+            The bold, italic, underline, strikethrough and script state as set on
+            the run.
         """
         font = run.font
+        properties = run._r.get_or_add_rPr()
+        # A percentage: positive raises the text, negative lowers it.
+        baseline = properties.get("baseline", "0").strip()
+        script = Script.BASELINE
+        if baseline.strip("+-0.%"):
+            script = Script.SUB if baseline.startswith("-") else Script.SUPER
         return Formatting(
             bold=bool(font.bold),
             italic=bool(font.italic),
             underline=bool(font.underline),
+            strikethrough=properties.get("strike", "noStrike") != "noStrike",
+            script=script,
         )
 
     def _get_run_hyperlink_target(self, run: _Run) -> Optional[Union[AnyUrl, Path]]:

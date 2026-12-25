@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from docling_core.types.doc import DocItemLabel
+from docling_core.types.doc.document import Script
 from pptx import Presentation
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
@@ -262,3 +263,31 @@ def test_pptx_run_slide_jump_action_is_not_a_hyperlink(tmp_path: Path):
     markdown = doc.export_to_markdown()
     assert "slide2.xml" not in markdown
     assert "[the docs](https://example.com/docs)" in markdown
+
+
+@pytest.mark.parametrize(
+    ("attributes", "strikethrough", "script"),
+    [
+        ({"strike": "sngStrike"}, True, Script.BASELINE),
+        ({"strike": "dblStrike"}, True, Script.BASELINE),
+        ({"baseline": "30000"}, False, Script.SUPER),
+        ({"baseline": "-25000"}, False, Script.SUB),
+        ({"baseline": "30%"}, False, Script.SUPER),
+        ({"strike": "noStrike", "baseline": "0"}, False, Script.BASELINE),
+    ],
+)
+def test_pptx_preserves_strikethrough_and_script(
+    tmp_path: Path, attributes: dict[str, str], strikethrough: bool, script: Script
+):
+    """A struck-out price or an exponent is not reported as normal text."""
+    prs = Presentation()
+    _, frame = _text_frame(prs)
+    _add_runs(frame.paragraphs[0], [("CHF ", False, None), ("500", False, None)])
+    for name, value in attributes.items():
+        frame.paragraphs[0].runs[1]._r.get_or_add_rPr().set(name, value)
+
+    doc = _convert(prs, tmp_path / "strike_script.pptx")
+
+    formatting = next(t.formatting for t in doc.texts if t.text.endswith("500"))
+    assert formatting is not None
+    assert (formatting.strikethrough, formatting.script) == (strikethrough, script)
